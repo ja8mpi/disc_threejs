@@ -2,14 +2,17 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// --- Konfiguráció és Elemek ---
+// --- HTML Elemek lekérése ---
 const container = document.getElementById("canvas-container");
-const colorInput = document.getElementById("discColor");
+const rRange = document.getElementById("rRange");
+const gRange = document.getElementById("gRange");
+const bRange = document.getElementById("bRange");
+const aRange = document.getElementById("aRange");
 const colorDisplay = document.getElementById("colorDisplay");
 const texScaleInput = document.getElementById("texScale");
 const texOffsetInput = document.getElementById("texOffset");
 
-// --- Színtér Alapok ---
+// --- Three.js Alapbeállítások ---
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#fdf6e3");
 
@@ -19,11 +22,10 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   1000,
 );
-camera.position.set(0, 1.5, 3.5); // Kicsit távolabb és fentről, hogy jobban látszódjon a 3D
+camera.position.set(0, 1.2, 3);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
-// Fontos a helyes színekhez (sRGB)
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
@@ -35,27 +37,18 @@ scene.add(dirLight);
 
 // --- Textúra Betöltése ---
 const textureLoader = new THREE.TextureLoader();
-// Megbízható GitHub-os teszt kép
-const discTexture = textureLoader.load(
-  "./textures/photo.jpg",
-  () => {
-    console.log("Textúra sikeresen betöltve!");
-  },
-  undefined,
-  (err) => {
-    console.error("Textúra hiba történt.");
-  },
-);
-
-// Ismétlődés beállítása
+// GitHub-os teszt textúra (photo.jpg helyett, amíg az elérési út nem fix)
+const discTexture = textureLoader.load("./textures/photo.jpg", () => {
+  console.log("Textúra OK");
+  updateSize();
+});
 discTexture.wrapS = THREE.RepeatWrapping;
 discTexture.wrapT = THREE.RepeatWrapping;
-discTexture.colorSpace = THREE.SRGBColorSpace; // Hogy ne legyen sötét
+discTexture.colorSpace = THREE.SRGBColorSpace;
 
 // --- Kontrollerek ---
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-// Engedélyezzük, hogy teljesen átfordulhasson a kamera a korong alatt is
 controls.maxPolarAngle = Math.PI;
 
 // --- Modell Betöltése ---
@@ -69,43 +62,54 @@ loader.load(
 
     model.traverse((node) => {
       if (node.isMesh) {
-        // Új, kétoldalas anyag létrehozása
+        // Alapértelmezett anyag: Átlátszó és 0 opacity (láthatatlan)
         node.material = new THREE.MeshStandardMaterial({
           map: discTexture,
-          color: new THREE.Color(colorInput.value),
-          side: THREE.DoubleSide, // Emiatt látszik a hátulja is!
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
           roughness: 0.4,
           metalness: 0.2,
         });
-        node.material.needsUpdate = true;
       }
     });
 
-    // Ha a korong éle néz felénk, itt állíthatjuk fel:
-    // model.rotation.x = Math.PI / 2;
-
     scene.add(model);
+    updateRGBA(); // Kezdeti állapot szinkronizálása
     updateSize();
   },
   undefined,
-  (err) => console.error("Modell hiba:", err),
+  (err) => console.error("Hiba:", err),
 );
 
-// --- Funkciók és Események ---
+// --- Interaktív Funkciók ---
 
-function updateModelColor(hex) {
-  if (!model) return;
-  model.traverse((n) => {
-    if (n.isMesh) n.material.color.set(hex);
-  });
+function updateRGBA() {
+  const r = rRange.value / 255;
+  const g = gRange.value / 255;
+  const b = bRange.value / 255;
+  const a = parseFloat(aRange.value);
+
+  // HTML előnézet frissítése
+  colorDisplay.style.backgroundColor = `rgba(${rRange.value}, ${gRange.value}, ${bRange.value}, ${a})`;
+
+  if (model) {
+    model.traverse((node) => {
+      if (node.isMesh) {
+        node.material.color.setRGB(r, g, b);
+        node.material.opacity = a;
+        node.material.needsUpdate = true;
+      }
+    });
+  }
 }
 
-colorInput.addEventListener("input", (e) => {
-  const val = e.target.value;
-  updateModelColor(val);
-  colorDisplay.style.backgroundColor = val;
+// Csúszkák eseménykezelői
+[rRange, gRange, bRange, aRange].forEach((input) => {
+  input.addEventListener("input", updateRGBA);
 });
 
+// Textúra transzformációk
 texScaleInput.addEventListener("input", (e) => {
   const s = parseFloat(e.target.value);
   discTexture.repeat.set(s, s);
@@ -115,6 +119,7 @@ texOffsetInput.addEventListener("input", (e) => {
   discTexture.offset.x = parseFloat(e.target.value);
 });
 
+// Reszponzivitás
 function updateSize() {
   const w = container.clientWidth;
   const h = container.clientHeight;
@@ -126,18 +131,14 @@ function updateSize() {
 }
 
 window.addEventListener("resize", updateSize);
-// Biztonsági frissítés az induláskor
 setTimeout(updateSize, 200);
 
 // --- Animáció ---
 function animate() {
   requestAnimationFrame(animate);
-
   if (model) {
-    // Lassú forgatás az Y tengely körül
     model.rotation.y += 0.005;
   }
-
   controls.update();
   renderer.render(scene, camera);
 }
