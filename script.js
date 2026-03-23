@@ -37,7 +37,7 @@ scene.add(dirLight);
 const textureLoader = new THREE.TextureLoader();
 // Megbízható GitHub-os teszt kép
 const discTexture = textureLoader.load(
-  "/textures/photo.jpg",
+  "./textures/photo.jpg",
   () => {
     console.log("Textúra sikeresen betöltve!");
   },
